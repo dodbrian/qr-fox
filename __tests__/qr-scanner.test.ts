@@ -64,6 +64,7 @@ describe("QR Code Scanner", () => {
     "https://storage.googleapis.com/istories/stories/2024/07/17/kopii-amerikanskikh-bespilotnikov-dlya-rossii/index.html",
     "https://www.barnimerland.de/de/bewegbar/wasser/anbieter/artikel-stand-up-paddle-verleih-werbellinkanal.html",
     "https://meduza.io/news/2026/02/27/v-metro-berlina-poyavilis-plakaty-na-russkom-ey-imey-hot-kaplyu-uvazheniya-mudak-sdelay-telefon-potishe-nikto-ne-znaet-kto-eto-sdelal",
+    "https://zmiytngcxwzrxqwo.x3w8z5k9.live/feature/2026/11/24/hellou-darknes-may-old-frend-u-meduzy-poyavilas-temnaya-tema?utm_source=meduza&utm_medium=top_banner&utm_campaign=Nov26&utm_id=darkthemeall",
   ];
 
   bugReportUrls.forEach((url) => {
@@ -79,6 +80,33 @@ describe("QR Code Scanner", () => {
       expect(result).not.toBeNull();
       expect(result?.data).toBe(url);
     });
+  });
+
+  it.each([
+    [192, 8],
+    [193, 9],
+    [230, 9],
+    [231, 10],
+    [271, 10],
+    [272, 11],
+    [1841, 32],
+    [2953, 40],
+  ])("should scan a %i-byte payload using version %i", (byteCount, version) => {
+    const text = "https://example.com/?q=".padEnd(byteCount, "abc123");
+    const imageData = svgToImageData(generateQR(text));
+
+    expect(imageData).not.toBeNull();
+    if (!imageData) return;
+    expect(imageData.width / 8 - 8).toBe(version * 4 + 17);
+    expect(jsQR(imageData.data, imageData.width, imageData.height)?.data).toBe(
+      text,
+    );
+  });
+
+  it("should reject payloads exceeding the capacity of version 40", () => {
+    expect(() => generateQR("a".repeat(2954))).toThrow(
+      "Data too long for QR code",
+    );
   });
 
   it("should scan a simple URL", () => {

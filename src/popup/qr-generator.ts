@@ -74,49 +74,61 @@ function rsEncode(data: number[], numEcc: number): number[] {
   return result;
 }
 
-interface VersionInfo {
-  totalCodewords: number;
-  ecL: number[];
-}
-
-// QR Code version information
-// ecL format: [totalCW, totalDataCW, ecCWperBlock, numBlocks, dataCWperBlock, 0, 0]
-const VERSION_INFO: (VersionInfo | null)[] = [
-  null,
-  // Version 1: 26 total, 19 data, 7 EC, 1 block
-  { totalCodewords: 26, ecL: [26, 19, 7, 1, 19, 0, 0] },
-  // Version 2: 44 total, 34 data, 10 EC, 1 block
-  { totalCodewords: 44, ecL: [44, 34, 10, 1, 34, 0, 0] },
-  // Version 3: 70 total, 55 data, 15 EC, 1 block
-  { totalCodewords: 70, ecL: [70, 55, 15, 1, 55, 0, 0] },
-  // Version 4: 100 total, 80 data, 20 EC, 1 block
-  { totalCodewords: 100, ecL: [100, 80, 20, 1, 80, 0, 0] },
-  // Version 5: 134 total, 108 data, 26 EC, 1 block
-  { totalCodewords: 134, ecL: [134, 108, 26, 1, 108, 0, 0] },
-  // Version 6: 172 total, 136 data, 36 EC total (18 per block), 2 blocks, 68 data/block
-  { totalCodewords: 172, ecL: [172, 136, 18, 2, 68, 0, 0] },
-  // Version 7: 196 total, 156 data, 40 EC total (20 per block), 2 blocks, 78 data/block
-  { totalCodewords: 196, ecL: [196, 156, 20, 2, 78, 0, 0] },
-  // Version 8: 242 total, 194 data, 48 EC total (24 per block), 2 blocks, 97 data/block
-  { totalCodewords: 242, ecL: [242, 194, 24, 2, 97, 0, 0] },
+/** Error correction level L, indexed by QR version minus one. */
+const VERSION_INFO: readonly [
+  totalDataCodewords: number,
+  ecCodewordsPerBlock: number,
+  blockCount: number,
+][] = [
+  /** Versions 1–10 */
+  [19, 7, 1],
+  [34, 10, 1],
+  [55, 15, 1],
+  [80, 20, 1],
+  [108, 26, 1],
+  [136, 18, 2],
+  [156, 20, 2],
+  [194, 24, 2],
+  [232, 30, 2],
+  [274, 18, 4],
+  /** Versions 11–20 */
+  [324, 20, 4],
+  [370, 24, 4],
+  [428, 26, 4],
+  [461, 30, 4],
+  [523, 22, 6],
+  [589, 24, 6],
+  [647, 28, 6],
+  [721, 30, 6],
+  [795, 28, 7],
+  [861, 28, 8],
+  /** Versions 21–30 */
+  [932, 28, 8],
+  [1006, 28, 9],
+  [1094, 30, 9],
+  [1174, 30, 10],
+  [1276, 26, 12],
+  [1370, 28, 12],
+  [1468, 30, 12],
+  [1531, 30, 13],
+  [1631, 30, 14],
+  [1735, 30, 15],
+  /** Versions 31–40 */
+  [1843, 30, 16],
+  [1955, 30, 17],
+  [2071, 30, 18],
+  [2191, 30, 19],
+  [2306, 30, 19],
+  [2434, 30, 20],
+  [2566, 30, 21],
+  [2702, 30, 22],
+  [2812, 30, 24],
+  [2956, 30, 25],
 ];
 
 // Pre-computed format info strings (L level, masks 0-7)
 const FORMAT_INFO: number[] = [
   0x77c4, 0x72f3, 0x7daa, 0x789d, 0x662f, 0x6318, 0x6c41, 0x6976,
-];
-
-// Alignment pattern positions by version
-const ALIGNMENT_POSITIONS: (number[] | null)[] = [
-  null,
-  [],
-  [6, 18],
-  [6, 22],
-  [6, 26],
-  [6, 30],
-  [6, 34],
-  [6, 22, 38],
-  [6, 24, 42],
 ];
 
 interface QROptions {
@@ -179,22 +191,18 @@ export function generateQR(
 function createQRCode(data: string): number[][] {
   // Use byte mode for simplicity and full character support
   const dataBytes = encodeByteMode(data);
-  const version = getMinVersion(dataBytes.length);
+  const versionIndex = VERSION_INFO.findIndex(([totalDataCodewords], index) => {
+    const requiredBits = 4 + getByteCountBits(index + 1) + dataBytes.length * 8;
+    return requiredBits <= totalDataCodewords * 8;
+  });
 
-  if (!version) {
+  if (versionIndex === -1) {
     throw new Error("Data too long for QR code");
   }
 
-  const vInfo = VERSION_INFO[version];
-  if (!vInfo) {
-    throw new Error("Invalid QR version");
-  }
-
-  const ecInfo = vInfo.ecL;
-  const totalDataCodewords = ecInfo[1];
-  const ecCodewordsPerBlock = ecInfo[2];
-  const numBlocks = ecInfo[3];
-  const dataCodewordsPerBlock = ecInfo[4];
+  const version = versionIndex + 1;
+  const [totalDataCodewords, ecCodewordsPerBlock, blockCount] =
+    VERSION_INFO[versionIndex];
 
   // Build data stream with mode indicator and length
   const bits: number[] = [];
@@ -202,10 +210,8 @@ function createQRCode(data: string): number[][] {
   // Byte mode indicator: 0100
   bits.push(0, 1, 0, 0);
 
-  // Character count (8 bits for version 1-9 in byte mode)
-  // Note: In byte mode, character count is the number of bytes, not characters
-  const charCountBits = version < 10 ? 8 : 16;
-  for (let i = charCountBits - 1; i >= 0; i--) {
+  /** The count field in byte mode stores the number of bytes. */
+  for (let i = getByteCountBits(version) - 1; i >= 0; i--) {
     bits.push((dataBytes.length >> i) & 1);
   }
 
@@ -247,14 +253,17 @@ function createQRCode(data: string): number[][] {
     dataCodewords.push(cw);
   }
 
-  // Split into blocks and generate EC
+  /** The longer blocks each hold one extra data codeword and come last. */
+  const shortBlockLength = Math.floor(totalDataCodewords / blockCount);
+  const shortBlockCount = blockCount - (totalDataCodewords % blockCount);
   const blocks: number[][] = [];
   const ecBlocks: number[][] = [];
   let cwIdx = 0;
 
-  for (let b = 0; b < numBlocks; b++) {
-    const blockData = dataCodewords.slice(cwIdx, cwIdx + dataCodewordsPerBlock);
-    cwIdx += dataCodewordsPerBlock;
+  for (let b = 0; b < blockCount; b++) {
+    const blockLength = shortBlockLength + (b >= shortBlockCount ? 1 : 0);
+    const blockData = dataCodewords.slice(cwIdx, cwIdx + blockLength);
+    cwIdx += blockLength;
     blocks.push(blockData);
     ecBlocks.push(rsEncode(blockData, ecCodewordsPerBlock));
   }
@@ -284,8 +293,8 @@ function createQRCode(data: string): number[][] {
 
   // Add function patterns
   addFinderPatterns(matrix, reserved, size);
-  addAlignmentPatterns(matrix, reserved, version, size);
   addTimingPatterns(matrix, reserved, size);
+  addAlignmentPatterns(matrix, reserved, version, size);
   addDarkModule(matrix, reserved, version);
   reserveFormatAreas(reserved, size);
   reserveVersionAreas(reserved, version, size);
@@ -342,17 +351,12 @@ function encodeByteMode(str: string): number[] {
 }
 
 /**
- * Get minimum version for byte count.
- * @param {number} byteCount - Number of bytes.
- * @returns {number|null} Version or null.
+ * Get the width of the byte-mode character count field.
+ * @param {number} version - QR version.
+ * @returns {number} Field width in bits.
  */
-function getMinVersion(byteCount: number): number | null {
-  // Byte mode capacities for L level
-  const capacities = [0, 17, 32, 53, 78, 106, 134, 154, 192];
-  for (let v = 1; v < capacities.length; v++) {
-    if (capacities[v] >= byteCount) return v;
-  }
-  return null;
+function getByteCountBits(version: number): number {
+  return version < 10 ? 8 : 16;
 }
 
 /**
@@ -440,8 +444,16 @@ function addAlignmentPatterns(
 ): void {
   if (version < 2) return;
 
-  const positions = ALIGNMENT_POSITIONS[version];
-  if (!positions) return;
+  /** The outer centers sit six modules in from each edge. */
+  const count = Math.floor(version / 7) + 2;
+  const last = size - 7;
+  /** Use the smallest even spacing that covers the interval, except in version 32. */
+  const step =
+    version === 32 ? 26 : 2 * Math.ceil((last - 6) / (2 * (count - 1)));
+  const positions = [6];
+  for (let i = count - 2; i >= 0; i--) {
+    positions.push(last - i * step);
+  }
 
   for (const row of positions) {
     for (const col of positions) {
@@ -479,7 +491,7 @@ function addTimingPatterns(
   size: number,
 ): void {
   for (let i = 8; i < size - 8; i++) {
-    const val = (i + 1) % 2;
+    const val = 1 - (i % 2);
     matrix[6][i] = val;
     matrix[i][6] = val;
     reserved[6][i] = 1;
