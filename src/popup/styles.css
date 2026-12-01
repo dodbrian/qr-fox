@@ -9,7 +9,7 @@ body {
   background: #1a1a1a;
   color: #eee;
   width: 400px;
-  height: 550px;
+  height: 460px;
   overflow: hidden;
 }
 
@@ -88,7 +88,7 @@ h1 {
   border-radius: 8px;
   padding: 16px;
   flex: 1;
-  min-height: 300px;
+  min-height: 0;
 }
 
 .qr-display svg {
