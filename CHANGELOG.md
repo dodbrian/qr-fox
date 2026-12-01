@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.5.0](https://github.com/dodbrian/qr-fox/compare/v1.4.0...v1.5.0) (2026-12-01)
+
+### Bug Fixes
+
+* **build:** restore Chrome types for TypeScript 6 ([ca1b5e6](https://github.com/dodbrian/qr-fox/commit/ca1b5e63d64ce56fefedb6437d7452a4d4ba17b1))
+* **ci:** add explicit permissions to workflow ([060a34d](https://github.com/dodbrian/qr-fox/commit/060a34d98b31c8b4d9efe12bd06cea6cc7fe32db))
+* **popup:** keep controls visible on mixed displays ([914307d](https://github.com/dodbrian/qr-fox/commit/914307d6cfcc6e4c534d1684b8baf2588b17a700))
+* **qr:** encode URLs up to the QR capacity limit ([7a42d96](https://github.com/dodbrian/qr-fox/commit/7a42d967673da2cca59a810f970c59779b55c3f8))
+
 ## [1.4.0](https://github.com/dodbrian/qr-fox/compare/v1.3.1...v1.4.0) (2026-03-10)
 
 ### Features
