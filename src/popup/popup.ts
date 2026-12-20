@@ -119,12 +119,21 @@ function initializeI18n(): void {
       /** Draw the same modules as the preview over the opaque PNG background. */
       ctx.fillStyle = isDark ? "#fff" : "#000";
       svgElement.querySelectorAll("rect[x]").forEach((rect) => {
-        ctx.fillRect(
+        ctx.beginPath();
+        ctx.roundRect(
           Number(rect.getAttribute("x")),
           Number(rect.getAttribute("y")),
           Number(rect.getAttribute("width")),
           Number(rect.getAttribute("height")),
+          Number(rect.getAttribute("rx")),
         );
+        if (rect.hasAttribute("stroke")) {
+          ctx.strokeStyle = ctx.fillStyle;
+          ctx.lineWidth = Number(rect.getAttribute("stroke-width"));
+          ctx.stroke();
+        } else {
+          ctx.fill();
+        }
       });
       svgElement.querySelectorAll("circle").forEach((circle) => {
         ctx.beginPath();

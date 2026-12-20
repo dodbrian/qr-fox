@@ -19,38 +19,34 @@ function svgToImageData(
   const width = parseInt(widthMatch[1], 10);
   const height = parseInt(heightMatch[1], 10);
 
-  const rectRegex =
-    /<rect\s+x="(\d+)"\s+y="(\d+)"\s+width="(\d+)"\s+height="(\d+)"\s+fill="([^"]+)"\/>/g;
+  const pixels = new Uint8ClampedArray(width * height * 4).fill(255);
 
-  const pixels = new Uint8ClampedArray(width * height * 4);
-
-  // Initialize with white background
-  for (let i = 0; i < pixels.length; i += 4) {
-    pixels[i] = 255;
-    pixels[i + 1] = 255;
-    pixels[i + 2] = 255;
-    pixels[i + 3] = 255;
-  }
-
-  let match;
-  while ((match = rectRegex.exec(svgString)) !== null) {
-    const x = parseInt(match[1], 10);
-    const y = parseInt(match[2], 10);
-    const w = parseInt(match[3], 10);
-    const fill = match[5];
-
-    // Skip white/transparent fills (background)
-    if (fill === "#fff" || fill === "#00000000") continue;
-
-    // Black module - moduleSize is always 8
-    const moduleSize = 8;
-    for (let py = y; py < y + moduleSize && py < height; py++) {
-      for (let px = x; px < x + w && px < width; px++) {
-        const idx = (py * width + px) * 4;
-        pixels[idx] = 0;
-        pixels[idx + 1] = 0;
-        pixels[idx + 2] = 0;
-        pixels[idx + 3] = 255;
+  /** Rasterize filled modules and rounded marker outlines at pixel centers. */
+  for (const [rect] of svgString.matchAll(/<rect x="[^>]+>/g)) {
+    const attributes = Object.fromEntries(
+      Array.from(rect.matchAll(/([a-z-]+)="(\d+)"/g), ([, key, value]) => [
+        key,
+        Number(value),
+      ]),
+    );
+    const half = attributes.width / 2;
+    const radius = attributes.rx ?? 0;
+    const stroke = (attributes["stroke-width"] ?? 0) / 2;
+    const cx = attributes.x + half;
+    const cy = attributes.y + half;
+    const extent = half + stroke;
+    for (let y = -extent; y < extent; y++) {
+      for (let x = -extent; x < extent; x++) {
+        const dx = Math.abs(x + 0.5) - half + radius;
+        const dy = Math.abs(y + 0.5) - half + radius;
+        const distance =
+          Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) +
+          Math.min(Math.max(dx, dy), 0) -
+          radius;
+        if (stroke ? Math.abs(distance) <= stroke : distance <= 0) {
+          const index = ((cy + y) * width + cx + x) * 4;
+          pixels.fill(0, index, index + 3);
+        }
       }
     }
   }
@@ -72,15 +68,19 @@ function svgToImageData(
 }
 
 describe("QR Code Scanner", () => {
-  it("should scan circular modules and keep squares as the default", () => {
+  it("should render circles by default and still scan explicit squares", () => {
     const url = "https://example.com";
-    expect(generateQR(url)).toBe(generateQR(url, { shape: "square" }));
-    const svg = generateQR(url, { shape: "circle" });
-    expect(svg).not.toContain("<rect x=");
+    expect(generateQR(url)).toBe(generateQR(url, { shape: "circle" }));
+    const svg = generateQR(url);
+    expect(svg).toContain("<circle ");
+    expect(svg.match(/rx="12" fill="none"/g)).toHaveLength(3);
+    expect(svg.match(/rx="8" fill="#000"/g)).toHaveLength(3);
     const image = svgToImageData(svg)!;
     expect(jsQR(image.data, image.width, image.height)?.data).toBe(url);
+    const squares = svgToImageData(generateQR(url, { shape: "square" }))!;
+    expect(jsQR(squares.data, squares.width, squares.height)?.data).toBe(url);
     expect(generateQR(url, { shape: "circle", dark: true })).toContain(
-      '<circle cx="36" cy="36" r="4" fill="#fff"/>',
+      'r="4" fill="#fff"/>',
     );
   });
 

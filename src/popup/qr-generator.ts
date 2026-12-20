@@ -144,7 +144,7 @@ interface QROptions {
  */
 export function generateQR(
   text: string,
-  { dark = false, shape = "square" }: QROptions = {},
+  { dark = false, shape = "circle" }: QROptions = {},
 ): string {
   if (text === null || text === undefined) {
     throw new Error("QR text cannot be null or undefined");
@@ -174,6 +174,24 @@ export function generateQR(
       if (matrix[y][x]) {
         const xPos = margin + x * moduleSize;
         const yPos = margin + y * moduleSize;
+        const nearLeft = x < 7;
+        const nearTop = y < 7;
+        const finder =
+          (nearTop && (nearLeft || x >= matrix.length - 7)) ||
+          (nearLeft && y >= matrix.length - 7);
+        if (shape === "circle" && finder) {
+          /** Draw each marker once, leaving the gap transparent in dark mode. */
+          if (
+            (x === 0 || x === matrix.length - 7) &&
+            (y === 0 || y === matrix.length - 7)
+          ) {
+            parts.push(
+              `<rect x="${xPos + radius}" y="${yPos + radius}" width="${6 * moduleSize}" height="${6 * moduleSize}" rx="${3 * radius}" fill="none" stroke="${darkColor}" stroke-width="${moduleSize}"/>`,
+              `<rect x="${xPos + 2 * moduleSize}" y="${yPos + 2 * moduleSize}" width="${3 * moduleSize}" height="${3 * moduleSize}" rx="${moduleSize}" fill="${darkColor}"/>`,
+            );
+          }
+          continue;
+        }
         parts.push(
           shape === "circle"
             ? `<circle cx="${xPos + radius}" cy="${yPos + radius}" r="${radius}" fill="${darkColor}"/>`
