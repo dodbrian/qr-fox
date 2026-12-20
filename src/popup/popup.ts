@@ -116,26 +116,27 @@ function initializeI18n(): void {
       ctx.fillStyle = isDark ? "#000" : "#fff";
       ctx.fillRect(0, 0, w, h);
 
-      // Parse and draw SVG rects directly (more reliable than createImageBitmap)
-      const rects = svgString.match(/<rect[^>]*>/g) || [];
+      /** Draw the same modules as the preview over the opaque PNG background. */
       ctx.fillStyle = isDark ? "#fff" : "#000";
-      for (const rect of rects) {
-        // Skip background rect (it has width/height as percentages)
-        if (rect.includes('width="100%"')) {
-          continue;
-        }
-        const x = parseInt(rect.match(/x="([^"]*)"/)?.[1] || "0", 10);
-        const y = parseInt(rect.match(/y="([^"]*)"/)?.[1] || "0", 10);
-        const rectWidth = parseInt(
-          rect.match(/width="([^"]*)"/)?.[1] || "1",
-          10,
+      svgElement.querySelectorAll("rect[x]").forEach((rect) => {
+        ctx.fillRect(
+          Number(rect.getAttribute("x")),
+          Number(rect.getAttribute("y")),
+          Number(rect.getAttribute("width")),
+          Number(rect.getAttribute("height")),
         );
-        const rectHeight = parseInt(
-          rect.match(/height="([^"]*)"/)?.[1] || "1",
-          10,
+      });
+      svgElement.querySelectorAll("circle").forEach((circle) => {
+        ctx.beginPath();
+        ctx.arc(
+          Number(circle.getAttribute("cx")),
+          Number(circle.getAttribute("cy")),
+          Number(circle.getAttribute("r")),
+          0,
+          2 * Math.PI,
         );
-        ctx.fillRect(x, y, rectWidth, rectHeight);
-      }
+        ctx.fill();
+      });
 
       pngBlob = await canvas.convertToBlob({ type: "image/png" });
     } catch (conversionError) {

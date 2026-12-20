@@ -55,10 +55,35 @@ function svgToImageData(
     }
   }
 
+  const circles = /<circle cx="(\d+)" cy="(\d+)" r="(\d+)" fill="#000"\/>/g;
+  for (const match of svgString.matchAll(circles)) {
+    const [, cx, cy, radius] = match.map(Number);
+    for (let y = cy - radius; y < cy + radius; y++) {
+      for (let x = cx - radius; x < cx + radius; x++) {
+        if (Math.hypot(x + 0.5 - cx, y + 0.5 - cy) <= radius) {
+          const index = (y * width + x) * 4;
+          pixels.fill(0, index, index + 3);
+        }
+      }
+    }
+  }
+
   return { data: pixels, width, height };
 }
 
 describe("QR Code Scanner", () => {
+  it("should scan circular modules and keep squares as the default", () => {
+    const url = "https://example.com";
+    expect(generateQR(url)).toBe(generateQR(url, { shape: "square" }));
+    const svg = generateQR(url, { shape: "circle" });
+    expect(svg).not.toContain("<rect x=");
+    const image = svgToImageData(svg)!;
+    expect(jsQR(image.data, image.width, image.height)?.data).toBe(url);
+    expect(generateQR(url, { shape: "circle", dark: true })).toContain(
+      '<circle cx="36" cy="36" r="4" fill="#fff"/>',
+    );
+  });
+
   // Test URLs from bug reports
   const bugReportUrls = [
     "https://storage.googleapis.com/istories/stories/2024/07/17/kopii-amerikanskikh-bespilotnikov-dlya-rossii/index.html",

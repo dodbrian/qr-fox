@@ -133,17 +133,18 @@ const FORMAT_INFO: number[] = [
 
 interface QROptions {
   dark?: boolean;
+  shape?: "square" | "circle";
 }
 
 /**
  * Generate a QR-code SVG.
  * @param {string} text - The text to encode.
- * @param {{dark?:boolean}} [options] - Rendering options.
+ * @param {QROptions} [options] - Rendering options.
  * @returns {string} SVG markup.
  */
 export function generateQR(
   text: string,
-  { dark = false }: QROptions = {},
+  { dark = false, shape = "square" }: QROptions = {},
 ): string {
   if (text === null || text === undefined) {
     throw new Error("QR text cannot be null or undefined");
@@ -157,6 +158,7 @@ export function generateQR(
   const matrix = createQRCode(str);
 
   const moduleSize = 8;
+  const radius = moduleSize / 2;
   const margin = 4 * moduleSize;
   const size = matrix.length * moduleSize + 2 * margin;
   const darkColor = dark ? "#fff" : "#000";
@@ -173,7 +175,9 @@ export function generateQR(
         const xPos = margin + x * moduleSize;
         const yPos = margin + y * moduleSize;
         parts.push(
-          `<rect x="${xPos}" y="${yPos}" width="${moduleSize}" height="${moduleSize}" fill="${darkColor}"/>`,
+          shape === "circle"
+            ? `<circle cx="${xPos + radius}" cy="${yPos + radius}" r="${radius}" fill="${darkColor}"/>`
+            : `<rect x="${xPos}" y="${yPos}" width="${moduleSize}" height="${moduleSize}" fill="${darkColor}"/>`,
         );
       }
     }
